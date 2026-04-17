@@ -1,0 +1,17 @@
+package br.com.zenon;
+
+import java.math.BigDecimal;
+
+/**
+ * @param step           Maps a unit of time in the real world. In this case 1 step is 1 hour of time.
+ * @param type           Transaction Type;
+ * @param amount         Amount of the transaction in local currency.
+ * @param origin         Transaction Customer;
+ * @param recipient      Transaction Customer;
+ * @param isFraud        Identifies a fraudulent transaction (1) and non fraudulent (0).
+ * @param isFlaggedFraud Identifies a Flagged Fraud transaction (1) and non fraudulent (0).
+ */
+public record Transaction(int step, TransactionType type, BigDecimal amount, TransactionCustomer origin,
+                          TransactionCustomer recipient, boolean isFraud, boolean isFlaggedFraud) {
+
+}
