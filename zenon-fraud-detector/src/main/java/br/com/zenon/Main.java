@@ -1,6 +1,7 @@
 package br.com.zenon;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public class Main {
     void main() {
@@ -24,5 +25,15 @@ public class Main {
 
         IO.println(trans1);
         IO.println(trans2);
+
+        IO.println("*******************************************************************************************");
+
+        var transactionIngestor = new TransactionIngestor();
+        List<Transaction> transactions = transactionIngestor
+                .readNew("data/PS_20174392719_1491204439457_log.csv");
+                //.readOld("data/PS_20174392719_1491204439457_log.csv");
+        IO.println(transactions.size());
+
+        transactions.stream().limit(10).forEach(IO::println);
     }
 }
