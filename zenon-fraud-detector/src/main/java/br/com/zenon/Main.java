@@ -86,6 +86,47 @@ public class Main {
         fraudCountByType.forEach((type, count) -> IO.println("- %s: %d".formatted(type, count)));
 
         IO.println(" ");
-        IO.println("Fim do exercício.");
+        IO.println("*******************************************************************************************");
+        IO.println(" ");
+
+        TransactionRepository transactionRepository;
+        transactionRepository = new TransactionListRepository(transactions);
+
+        String notFoundOriginName = "C12345";
+
+        transactionRepository
+                .findByOriginName(notFoundOriginName)
+                .ifPresentOrElse(IO::println,
+                        () -> IO.println("Transação não encontrada para o nome: " + notFoundOriginName));
+
+        IO.println(" ");
+        IO.println("*******************************************************************************************");
+        IO.println(" ");
+
+        String existingOriginName = "C1868032458";
+
+        long startTimeList = System.nanoTime();
+        transactionRepository
+                .findByOriginName(existingOriginName)
+                .ifPresentOrElse(IO::println,
+                        () -> IO.println("Transação não encontrada para o nome: " + existingOriginName));
+
+        long endTimeList = System.nanoTime();
+        IO.println("Tempo de consulta - List: " + (endTimeList - startTimeList) / 1_000_000.0 + " ms.");
+
+        IO.println(" ");
+        IO.println("*******************************************************************************************");
+        IO.println(" ");
+
+        transactionRepository = new TransactionMapRepository(transactions);
+
+        startTimeList = System.nanoTime();
+        transactionRepository
+                .findByOriginName(existingOriginName)
+                .ifPresentOrElse(IO::println,
+                        () -> IO.println("Transação não encontrada para o nome: " + existingOriginName));
+
+        endTimeList = System.nanoTime();
+        IO.println("Tempo de consulta - Map: " + (endTimeList - startTimeList) / 1_000_000.0 + " ms.");
     }
 }
