@@ -10,6 +10,8 @@ import java.util.*;
 
 public class TransactionIngestor {
 
+    public static final int FRAUD_LIMIT = 50_000;
+
     public List<Transaction> readNew(String fileName) {
         Path path = Path.of(fileName);
         try {
@@ -17,7 +19,7 @@ public class TransactionIngestor {
 
             return lines.stream()
                     .skip(1) // skip header = pular a primeira linha do arquivo, que é o header
-                    .limit(1000)
+                    .limit(FRAUD_LIMIT)
                     .map(this::parseTransaction) // Faz o map e o parse da Transação, para verificar se tem valores inválidos.
                     .filter(Optional::isPresent)  // Pega apenas as linhas que tem informações/está presente.
                     .map(Optional::get) // Pega os valores presentes no "Optional" da linha da transação.
