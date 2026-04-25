@@ -5,9 +5,12 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 
 public class TransactionSQLRepository implements TransactionRepository{
+
+    private static final int JDBC_BATCH_SIZE = 1_000;
 
     @Override
     public void save(Transaction transaction) {
@@ -16,26 +19,12 @@ public class TransactionSQLRepository implements TransactionRepository{
                 (step, type, amount, name_origin, old_balance_origin, new_balance_origin, name_recipient,
                  old_balance_recipient, new_balance_recipient, is_fraud, is_flagged_fraud)
             values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-                """;
+            """;
 
         try (Connection conn = ConnectionFactory.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
-            ps.setInt(1, transaction.step());
-            ps.setString(2, transaction.type().name());
-            ps.setBigDecimal(3, transaction.amount());
-
-            ps.setString(4, transaction.origin().name());
-            ps.setBigDecimal(5, transaction.origin().oldBalance());
-            ps.setBigDecimal(6, transaction.origin().newBalance());
-
-            ps.setString(7, transaction.recipient().name());
-            ps.setBigDecimal(8, transaction.recipient().oldBalance());
-            ps.setBigDecimal(9, transaction.recipient().newBalance());
-
-            ps.setBoolean(10, transaction.isFraud());
-            ps.setBoolean(11, transaction.isFlaggedFraud());
-
+            preparedStatement(transaction, ps);
             ps.execute();
 
         } catch (SQLException e) {
@@ -76,6 +65,7 @@ public class TransactionSQLRepository implements TransactionRepository{
             throw new RuntimeException("Erro ao buscar transação do origem: " + originName, e);
         }
     }
+
     private Transaction mapResultSetToTransaction(ResultSet rs) {
         try {
             int step = rs.getInt("step");
@@ -99,5 +89,70 @@ public class TransactionSQLRepository implements TransactionRepository{
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    public void saveAll(List<Transaction> transactions) {
+        String sql = """
+            insert into transactions
+                (step, type, amount, name_origin, old_balance_origin, new_balance_origin, name_recipient,
+                 old_balance_recipient, new_balance_recipient, is_fraud, is_flagged_fraud)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """;
+
+        try (Connection conn = ConnectionFactory.getConnection()) {
+            conn.setAutoCommit(false);
+
+            int count = 0;
+
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                for (Transaction transaction : transactions) {
+
+                    preparedStatement(transaction, ps);
+
+                    ps.addBatch();
+
+                    count++;
+
+                    if (count % JDBC_BATCH_SIZE == 0) {
+                        IO.println("Executando batch JDBC...");
+
+                        ps.executeBatch();
+                        conn.commit();
+                    }
+                }
+
+                IO.println("Executando batch final JDBC...");
+                ps.executeBatch();
+                conn.commit();
+                conn.setAutoCommit(true);
+
+            } catch (SQLException e) {
+                try {
+                    conn.rollback();
+                } catch (SQLException ex) {
+                    throw new RuntimeException("Erro ao executar o rollback.", ex);
+                }
+                throw new RuntimeException("Erro ao salvar uma nova transação no banco de dados... ", e);
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Erro de conexão com o banco de dados...", e);
+        }
+    }
+
+    private static void preparedStatement(Transaction transaction, PreparedStatement ps) throws SQLException {
+        ps.setInt(1, transaction.step());
+        ps.setString(2, transaction.type().name());
+        ps.setBigDecimal(3, transaction.amount());
+
+        ps.setString(4, transaction.origin().name());
+        ps.setBigDecimal(5, transaction.origin().oldBalance());
+        ps.setBigDecimal(6, transaction.origin().newBalance());
+
+        ps.setString(7, transaction.recipient().name());
+        ps.setBigDecimal(8, transaction.recipient().oldBalance());
+        ps.setBigDecimal(9, transaction.recipient().newBalance());
+
+        ps.setBoolean(10, transaction.isFraud());
+        ps.setBoolean(11, transaction.isFlaggedFraud());
     }
 }
