@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -15,10 +16,12 @@ public class EfficientTransactionIngestor {
 
     public static final int LINE_BATCH_SIZE = 2_500;
 
+    private final Semaphore dbPermits = new Semaphore(10);
+
     public void readAsBatch(String fileName, Consumer<List<Transaction>> batchConsumer) {
         Path p = Path.of(fileName);
 
-        try (ExecutorService executor = Executors.newFixedThreadPool(10);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
              Stream<String> lines = Files.lines(p).skip(1)) {
 
             var iterator = lines.iterator();
@@ -32,7 +35,13 @@ public class EfficientTransactionIngestor {
                 if (lineBatch.size() >= LINE_BATCH_SIZE) {
                     IO.println("Executando batch ingestor...");
                     final List<String> currentLineBatch = List.copyOf(lineBatch);
-                    executor.submit(() -> executeBatch(currentLineBatch, batchConsumer));
+                    executor.submit(() -> {
+                        try {
+                            executeBatch(currentLineBatch, batchConsumer);
+                        } catch (Exception e) {
+                            e.printStackTrace();
+                        }
+                    });
                     lineBatch.clear();
                 }
             }
@@ -42,7 +51,13 @@ public class EfficientTransactionIngestor {
             if (!lineBatch.isEmpty()) {
                 IO.println("Executando batch final ingestor...");
                 final List<String> currentLineBatch = List.copyOf(lineBatch);
-                executor.submit(() -> executeBatch(currentLineBatch, batchConsumer));
+                executor.submit(() -> {
+                    try {
+                        executeBatch(currentLineBatch, batchConsumer);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                });
             }
 
         } catch (Exception e) {
@@ -59,7 +74,19 @@ public class EfficientTransactionIngestor {
                 .map(Optional::get) // Pega os valores presentes no "Optional" da linha da transação.
                 .toList();
 
-        batchConsumer.accept(transactionBatch); // Consumindo as transações do batch.
+        try {
+            // ("Fica preso"), Limitando a concorrência das virtual Threads, p/ não estourar o banco de dados.
+            dbPermits.acquire();
+            try {
+                // Consumindo as transações do batch.
+                batchConsumer.accept(transactionBatch);
+            } finally { // Dando certo ou errado!
+                // liberando o "Consumer" do saveAll do banco de dados.
+                dbPermits.release();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private Optional<Transaction> parseTransaction(String line) {

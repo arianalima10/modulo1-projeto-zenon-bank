@@ -8,11 +8,9 @@ public class IngestionMain {
 
         var repository = new TransactionSQLRepository();
 
-        var transactionIngestor = new TransactionIngestor();
-
         long startTimeSQL = System.nanoTime();
 
-        List<Transaction> transactions = transactionIngestor
+        List<Transaction> transactions = new TransactionIngestor()
                 .readNew("data/PS_20174392719_1491204439457_log.csv");
 
         IO.println(transactions.size());
